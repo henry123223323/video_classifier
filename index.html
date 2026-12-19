@@ -333,13 +333,16 @@
           code: '', actress: '', status: '待看', rating: '無', releaseDate: '', coverUrl: '', videoUrl: ''
         });
 
-        // 取出「中間有 -，前後英文數字」的番號（統一轉大寫）
+        // 取出「中間有 -，前後英文數字」的番號（支援多段如 FC2-PPV-1234567、START-423-2 與全形破折號）
         const extractCode = (str = '') => {
-          const m = String(str || '').toUpperCase().match(/[A-Z0-9]+-[A-Z0-9]+/);
+          const normalized = String(str || '')
+            .toUpperCase()
+            .replace(/[－–—]/g, '-');
+          const m = normalized.match(/[A-Z0-9]+(?:-[A-Z0-9]+)+/);
           return m ? m[0] : '';
         };
 
-        // 檢查重複番號並跳 alert（可同時比對 Dexie 與外部 JSON 陣列）
+        // 檢查重複番號並直接跳 alert（同時比對 Dexie 與可選的外部 JSON 陣列）
         const checkDuplicateAndAlert = (rawCode, jsonList = []) => {
           const targetCode = extractCode(rawCode);
           if (!targetCode) return false;
@@ -350,17 +353,13 @@
             : [];
 
           if (dbMatches.length > 0 || jsonMatches.length > 0) {
-            const info = dbMatches
-              .map(v => `・[庫內] ${v.code}（${v.actress || '未知演員'} / ${v.status}）`)
-              .concat(
-                jsonMatches.map(v => `・[JSON] ${v.code || targetCode}`)
-              )
-              .join('\n');
-
-            alert(`⚠️ 發現重複番號：${targetCode}\n\n${info}`);
+            const lines = [
+              ...dbMatches.map(v => `・[庫內 id:${v.id}] ${v.status || '-'} / ${v.rating || '無'}`),
+              ...jsonMatches.map(v => `・[JSON id:${v.id ?? '-'}] ${v.status || '-'}`)
+            ];
+            alert(`⚠️ 番號重複：${targetCode}\n\n${lines.join('\n')}`);
             return true;
           }
-
           return false;
         };
 
@@ -500,7 +499,7 @@
         };
 
         const deleteVideo = async (id) => {
-          if(confirm('確定要刪除這筆紀錄嗎？')) {
+          if (confirm('確定要刪除這筆紀錄嗎？')) {
             await db.videos.delete(id);
             if (editingId.value === id) resetForm();
             await loadVideos();
@@ -559,10 +558,10 @@
             form.value.actress = urlParams.get('actress') || '';
             form.value.videoUrl = urlParams.get('url') || '';
 
-            // 嘗試讀取同目錄 ./backup.json（若沒有此檔案也不影響檢查 Dexie）
+            // 嘗試讀取同目錄 ./AVManager_Backup_2026-12-19.json（若沒放上 repo 會自動略過，仍比對 Dexie）
             let jsonList = [];
             try {
-              const res = await fetch('./backup.json', { cache: 'no-store' });
+              const res = await fetch('./AVManager_Backup_2026-12-19.json', { cache: 'no-store' });
               if (res.ok) {
                 const parsed = await res.json();
                 if (Array.isArray(parsed)) jsonList = parsed;
