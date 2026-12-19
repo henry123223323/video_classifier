@@ -71,26 +71,26 @@
         <span>📈</span> 收藏數據儀表板
       </h2>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <div class="bg-gray-750 p-4 rounded-lg border border-gray-700 text-center">
+        <div class="bg-gray-900/60 p-4 rounded-lg border border-gray-700 text-center">
           <div class="text-gray-400 text-sm mb-1">總收藏數</div>
           <div class="text-2xl font-bold text-white">{{ stats.total }} 部</div>
         </div>
-        <div class="bg-gray-750 p-4 rounded-lg border border-gray-700 text-center">
+        <div class="bg-gray-900/60 p-4 rounded-lg border border-gray-700 text-center">
           <div class="text-gray-400 text-sm mb-1">已看 / 待看</div>
           <div class="text-2xl font-bold text-pink-400">{{ stats.watched }} / {{ stats.pending }}</div>
         </div>
-        <div class="bg-gray-750 p-4 rounded-lg border border-gray-700 text-center">
+        <div class="bg-gray-900/60 p-4 rounded-lg border border-gray-700 text-center">
           <div class="text-gray-400 text-sm mb-1">喜愛收藏</div>
           <div class="text-2xl font-bold text-red-400">{{ stats.favorite }} 部</div>
         </div>
-        <div class="bg-gray-750 p-4 rounded-lg border border-gray-700 text-center">
+        <div class="bg-gray-900/60 p-4 rounded-lg border border-gray-700 text-center">
           <div class="text-gray-400 text-sm mb-1">5星神作比例</div>
           <div class="text-2xl font-bold text-amber-400">{{ stats.masterpieceRate }}%</div>
         </div>
       </div>
 
       <!-- 熱門演員排行榜 -->
-      <div class="bg-gray-750 p-4 rounded-lg border border-gray-700">
+      <div class="bg-gray-900/60 p-4 rounded-lg border border-gray-700">
         <h3 class="text-sm font-bold text-gray-300 mb-3">🔥 收藏最多的前 5 名演員</h3>
         <div v-if="stats.topActresses.length === 0" class="text-sm text-gray-500">尚無演員資料</div>
         <div v-else class="flex flex-wrap gap-2">
@@ -221,7 +221,7 @@
     <div v-else class="bg-gray-800 rounded-lg shadow-lg border border-gray-700 overflow-x-auto">
       <table class="w-full text-left border-collapse">
         <thead>
-          <tr class="bg-gray-750 border-b border-gray-700 text-gray-400 text-sm">
+          <tr class="bg-gray-900/60 border-b border-gray-700 text-gray-400 text-sm">
             <th class="p-3">封面</th>
             <th class="p-3">番號 / 標題</th>
             <th class="p-3">演員</th>
@@ -233,7 +233,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="video in filteredVideos" :key="video.id" class="border-b border-gray-700/50 hover:bg-gray-750 transition">
+          <tr v-for="video in filteredVideos" :key="video.id" class="border-b border-gray-700/50 hover:bg-gray-700/40 transition">
             <td class="p-3 w-16">
               <div class="w-12 h-16 bg-gray-700 rounded overflow-hidden flex items-center justify-center">
                 <img v-if="video.coverUrl" :src="video.coverUrl" 
@@ -272,7 +272,6 @@
         <h3 class="text-2xl font-bold text-pink-500 mb-4 text-center shrink-0">🎲 今天決定看這部！</h3>
         
         <div v-if="selectedRandomVideo" class="flex flex-col items-center w-full">
-          <!-- 封面預覽區塊：取消強制固定長寬，讓圖片以原尺寸顯示，若圖片太大支援內部捲動 -->
           <div class="bg-black/60 rounded-lg p-2 mb-4 shadow-xl border border-gray-600 max-h-[55vh] max-w-full overflow-auto flex items-center justify-center">
             <img v-if="selectedRandomVideo.coverUrl" :src="selectedRandomVideo.coverUrl" class="block object-none">
             <span v-else class="text-gray-500 text-sm p-10">無封面圖</span>
@@ -333,6 +332,37 @@
         const form = ref({
           code: '', actress: '', status: '待看', rating: '無', releaseDate: '', coverUrl: '', videoUrl: ''
         });
+
+        // 取出「中間有 -，前後英文數字」的番號（統一轉大寫）
+        const extractCode = (str = '') => {
+          const m = String(str || '').toUpperCase().match(/[A-Z0-9]+-[A-Z0-9]+/);
+          return m ? m[0] : '';
+        };
+
+        // 檢查重複番號並跳 alert（可同時比對 Dexie 與外部 JSON 陣列）
+        const checkDuplicateAndAlert = (rawCode, jsonList = []) => {
+          const targetCode = extractCode(rawCode);
+          if (!targetCode) return false;
+
+          const dbMatches = videos.value.filter(v => extractCode(v.code) === targetCode);
+          const jsonMatches = Array.isArray(jsonList)
+            ? jsonList.filter(item => extractCode(item?.code) === targetCode)
+            : [];
+
+          if (dbMatches.length > 0 || jsonMatches.length > 0) {
+            const info = dbMatches
+              .map(v => `・[庫內] ${v.code}（${v.actress || '未知演員'} / ${v.status}）`)
+              .concat(
+                jsonMatches.map(v => `・[JSON] ${v.code || targetCode}`)
+              )
+              .join('\n');
+
+            alert(`⚠️ 發現重複番號：${targetCode}\n\n${info}`);
+            return true;
+          }
+
+          return false;
+        };
 
         const loadVideos = async () => {
           videos.value = await db.videos.toArray();
@@ -436,6 +466,10 @@
             alert('請輸入番號或標題！');
             return;
           }
+          const isDup = checkDuplicateAndAlert(form.value.code);
+          if (isDup && !confirm('偵測到可能重複的番號，確定還是要新增嗎？')) {
+            return;
+          }
           const newVideo = {
             ...form.value,
             createdAt: getTodayDate()
@@ -515,8 +549,8 @@
           reader.readAsText(file);
         };
 
-        onMounted(() => {
-          loadVideos();
+        onMounted(async () => {
+          await loadVideos();
           
           const urlParams = new URLSearchParams(window.location.search);
           if (urlParams.has('code')) {
@@ -524,6 +558,18 @@
             form.value.coverUrl = urlParams.get('cover') || '';
             form.value.actress = urlParams.get('actress') || '';
             form.value.videoUrl = urlParams.get('url') || '';
+
+            // 嘗試讀取同目錄 ./backup.json（若沒有此檔案也不影響檢查 Dexie）
+            let jsonList = [];
+            try {
+              const res = await fetch('./backup.json', { cache: 'no-store' });
+              if (res.ok) {
+                const parsed = await res.json();
+                if (Array.isArray(parsed)) jsonList = parsed;
+              }
+            } catch (_) {}
+
+            checkDuplicateAndAlert(form.value.code, jsonList);
             
             window.history.replaceState(null, '', window.location.pathname);
             window.scrollTo({ top: 0, behavior: 'smooth' });
