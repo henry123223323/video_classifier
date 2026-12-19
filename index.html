@@ -303,6 +303,7 @@
   </div>
 
   <script>
+    console.log("AVManager v1.0.0 - Powered by Vue 3 + Dexie.js + TailwindCSS-20261219");
     const db = new Dexie("AVManagerDB");
     db.version(1).stores({
       videos: '++id, code, actress, status, rating, createdAt, releaseDate'
